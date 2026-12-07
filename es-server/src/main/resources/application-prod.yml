@@ -133,7 +133,7 @@ sano:
         # 导入完成是否删除该表历史索引
         delete-history-index: true
         # 该表历史索引保留天数
-        reserve-days: 60
+        reserve-days: 120
         id-column: id
         dt-column: dt
         # dt字段类型；DATE按dt = importDate查询。
@@ -148,7 +148,7 @@ sano:
         # 导入完成是否删除该表历史索引
         delete-history-index: true
         # 该表历史索引保留天数
-        reserve-days: 60
+        reserve-days: 30
         id-column: id
         dt-column: dt
         # dt字段类型；DATE按dt = importDate查询。
