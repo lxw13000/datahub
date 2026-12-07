@@ -133,7 +133,7 @@ sano:
         # 导入完成是否删除该表历史索引
         delete-history-index: true
         # 该表历史索引保留天数
-        reserve-days: 120
+        reserve-days: 180
         id-column: id
         dt-column: dt
         # dt字段类型；DATE按dt = importDate查询。
@@ -148,7 +148,7 @@ sano:
         # 导入完成是否删除该表历史索引
         delete-history-index: true
         # 该表历史索引保留天数
-        reserve-days: 30
+        reserve-days: 180
         id-column: id
         dt-column: dt
         # dt字段类型；DATE按dt = importDate查询。
@@ -163,7 +163,7 @@ sano:
         # 导入完成是否删除该表历史索引
         delete-history-index: true
         # 该表历史索引保留天数
-        reserve-days: 60
+        reserve-days: 180
         id-column: id
         # 源表没有DATE字段，按创建时间的当天左闭右开范围读取。
         dt-column: create_time
@@ -178,7 +178,7 @@ sano:
         # 导入完成是否删除该表历史索引
         delete-history-index: true
         # 该表历史索引保留天数
-        reserve-days: 60
+        reserve-days: 31
         id-column: id
         dt-column: dt
         # dt字段类型；DATE按dt = importDate查询。
