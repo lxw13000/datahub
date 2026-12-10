@@ -1,5 +1,7 @@
 package com.tsd.sano.es.controller;
 
+import com.tsd.sano.es.controller.dto.ImportHistoryDateRangeDTO;
+import com.tsd.sano.es.controller.dto.RebuildSingleIndexDTO;
 import com.tsd.sano.es.core.exception.ServiceException;
 import com.tsd.sano.es.core.result.ResultVO;
 import com.tsd.sano.es.modules.config.EsImportProperties;
@@ -16,7 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -157,15 +159,16 @@ public class EsImportController {
     }
 
     /**
-     * 人工初始化MONTH/YEAR历史数据，起止日期均包含，格式yyyyMMdd。
+     * 人工初始化MONTH/YEAR历史数据，JSON请求体包含表名和日期段，起止日期均包含，格式yyyyMMdd。
      *
      * <p>后台逐日覆盖写入，不写入sano_import_task，不删除已有索引；忙碌时拒绝，
      * 中断后不自动续跑，需根据日志或通知人工重新提交。建议历史范围截止昨天。</p>
      */
     @PostMapping("/importHistoryDateRange")
-    public ResultVO<String> importHistoryDateRange(@RequestParam String tableName,
-                                                  @RequestParam String startDate,
-                                                  @RequestParam String endDate) {
+    public ResultVO<String> importHistoryDateRange(@RequestBody ImportHistoryDateRangeDTO dto) {
+        String tableName = dto.getTableName();
+        String startDate = dto.getStartDate();
+        String endDate = dto.getEndDate();
         if (StringUtils.isBlank(tableName)) {
             throw new ServiceException("导入表tableName不能为空");
         }
@@ -188,12 +191,13 @@ public class EsImportController {
     }
 
     /**
-     * 人工提交SINGLE全量删除重建；此操作会删除固定索引及全部数据，禁止用GET触发。
+     * 人工提交SINGLE全量删除重建，JSON请求体包含表名；此操作会删除固定索引及全部数据，禁止用GET触发。
      *
      * <p>只接受已启用表名，固定索引、Alias及Mapping从配置读取；后台复用T+1串行执行。</p>
      */
     @PostMapping("/rebuildSingleIndex")
-    public ResultVO<String> rebuildSingleIndex(@RequestParam String tableName) {
+    public ResultVO<String> rebuildSingleIndex(@RequestBody RebuildSingleIndexDTO dto) {
+        String tableName = dto.getTableName();
         if (StringUtils.isBlank(tableName)) {
             throw new ServiceException("重建表tableName不能为空");
         }

@@ -560,9 +560,10 @@ BASE_URL='http://127.0.0.1:9003'
 TOKEN='填写测试部署脚本内置的有效Token'
 TABLE_NAME='填写已确认的SINGLE表名'
 
-curl -fsS -X POST --get \
+curl -fsS -X POST \
   -H "token: ${TOKEN}" \
-  --data-urlencode "tableName=${TABLE_NAME}" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -n --arg tableName "${TABLE_NAME}" '{tableName: $tableName}')" \
   "${BASE_URL}/import/rebuildSingleIndex" | jq .
 ```
 
@@ -573,9 +574,10 @@ BASE_URL='http://127.0.0.1:8002'
 TOKEN='填写正式部署脚本内置的有效Token'
 TABLE_NAME='填写已确认允许全量删除重建的SINGLE表名'
 
-curl -fsS -X POST --get \
+curl -fsS -X POST \
   -H "token: ${TOKEN}" \
-  --data-urlencode "tableName=${TABLE_NAME}" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -n --arg tableName "${TABLE_NAME}" '{tableName: $tableName}')" \
   "${BASE_URL}/import/rebuildSingleIndex" | jq .
 ```
 
@@ -611,9 +613,12 @@ START_DATE='20260101'
 END_DATE='20261015'
 
 curl -fsS -X POST -H "token: ${TOKEN}" \
-  --data-urlencode "tableName=${TABLE_NAME}" \
-  --data-urlencode "startDate=${START_DATE}" \
-  --data-urlencode "endDate=${END_DATE}" \
+  -H 'Content-Type: application/json' \
+  --data "$(jq -n \
+    --arg tableName "${TABLE_NAME}" \
+    --arg startDate "${START_DATE}" \
+    --arg endDate "${END_DATE}" \
+    '{tableName: $tableName, startDate: $startDate, endDate: $endDate}')" \
   "${BASE_URL}/import/importHistoryDateRange" | jq .
 
 docker logs -f -t --tail 200 sano-es-server-test

@@ -181,8 +181,8 @@ tables:
 | `/import/importAppointDay?date=yyyyMMdd` | 所有启用表的指定单日任务 |
 | `/import/importDateRange?startDate=...&endDate=...` | 所有启用表的日期段任务 |
 | `/import/importTableDateRange?tableName=...&startDate=...&endDate=...` | 指定表的日期段任务 |
-| `POST /import/importHistoryDateRange?tableName=...&startDate=...&endDate=...` | MONTH/YEAR低频人工历史导入；后台逐日执行，不读写任务索引 |
-| `POST /import/rebuildSingleIndex?tableName=...` | SINGLE人工全量删除重建；实际删除在后台执行 |
+| `POST /import/importHistoryDateRange` | JSON请求体传tableName、startDate、endDate；MONTH/YEAR低频人工历史导入，后台逐日执行，不读写任务索引 |
+| `POST /import/rebuildSingleIndex` | JSON请求体传tableName；SINGLE人工全量删除重建，实际删除在后台执行 |
 
 全表日期入口在异步dispatcher中创建任务；单表日期和SINGLE重建入口先持久化任务，再尝试启动后台扫描。已有dispatcher时不并发启动第二条执行链，已入队任务由当前或后续扫描继续处理。Bootstrap未成功的SINGLE每日任务在扫描中排除，避免空转和遮挡其他表任务；其无日期Bootstrap本身仍可被优先扫描。
 
@@ -206,7 +206,7 @@ POST人工提交已启用SINGLE表
 
 ### 6.4 MONTH/YEAR无持久任务的人工历史初始化
 
-`POST /import/importHistoryDateRange`接收已启用表名及`yyyyMMdd`起止日期，范围两端均包含。仅支持MONTH/YEAR；DAY继续使用每日任务，SINGLE继续使用原全量删除重建入口。
+`POST /import/importHistoryDateRange`通过JSON请求体接收已启用表名tableName及yyyyMMdd起止日期startDate、endDate，范围两端均包含，请求头使用Content-Type: application/json。仅支持MONTH/YEAR；DAY继续使用每日任务，SINGLE继续使用原全量删除重建入口。
 
 该入口不读取、创建、修复或更新`sano_import_task`。后台直接逐日调用现有T+1导入流水线：按单表`read-mode`读取当天数据，按日期创建或复用月/年索引，复用Bulk、内存预算及异常处理。所有日期从当天起点开始，不删除已有共享索引。历史入口不再逐日提交对账，仅整个请求范围成功完成后，调用`ReconcileStatisticsService.reconcileHistory`异步执行一次范围对账，由单表`reconcile`决定是否执行。
 
@@ -367,7 +367,7 @@ POST /internal/sync/drain
 | GET | `/import/importAppointDay` | 人工单日导入 |
 | GET | `/import/importDateRange` | 人工日期段导入 |
 | GET | `/import/importTableDateRange` | 人工单表日期段导入 |
-| POST | `/import/rebuildSingleIndex` | SINGLE人工全量删除重建，参数tableName |
+| POST | `/import/rebuildSingleIndex` | SINGLE人工全量删除重建，JSON请求体参数tableName |
 | GET | `/import/reconcile` | 人工异步对账 |
 | POST | `/internal/sync/drain` | 启动安全排空 |
 | GET | `/internal/sync/drain/status` | 查询排空和 T+1 运行状态 |
