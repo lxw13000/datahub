@@ -30,6 +30,9 @@
       "diamond": {
         "type": "long"
       },
+      "recover_diamond": {
+        "type": "long"
+      },
       "refund": {
         "type": "integer"
       },
