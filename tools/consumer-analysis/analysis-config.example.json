@@ -1,0 +1,11 @@
+{
+  "start": "2026-11-11",
+  "end": "2026-12-12",
+  "day_timezone": "+08:00",
+  "coin_tokens_per_usd": "10000",
+  "top_n": 50,
+  "high_consumer_weekly_usd": "100",
+  "spend_band_edges_usd": ["1", "5", "10", "50", "100", "500", "1000", "5000"],
+  "allow_open_day": false,
+  "include_country_names": true
+}
