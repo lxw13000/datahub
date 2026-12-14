@@ -1,0 +1,8 @@
+*.json
+!*-config.example.json
+*.jsonl
+*.sql
+*.xlsx
+*.part
+.user-retention-*
+__pycache__/

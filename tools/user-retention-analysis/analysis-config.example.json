@@ -1,0 +1,11 @@
+{
+  "cohort_start": "2026-09-01",
+  "cohort_end": "2026-12-01",
+  "observation_start": "2026-09-01",
+  "observation_end": "2026-12-12",
+  "day_timezone": "+08:00",
+  "retention_days": [1, 3, 7, 14, 30, 60, 90],
+  "weekly_offsets": [1, 2, 4, 8, 12],
+  "monthly_offsets": [1, 2, 3, 6],
+  "include_country_names": true
+}
