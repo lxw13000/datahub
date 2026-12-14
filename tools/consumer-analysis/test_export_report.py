@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import sys
 import tempfile
 import unittest
@@ -10,8 +11,9 @@ from unittest.mock import patch
 
 from openpyxl import load_workbook
 
-from analysis import STATUSES, analyze, comparison_insights
-from export_report import SHEETS, aggregate, change_phrase, create_workbook, main, rebuild_from_checkpoints
+from analysis import CONCENTRATION_FIELDS, STATUSES, analyze, comparison_insights, stats
+from export_report import (SHEETS, aggregate, change_phrase, concentration_facts, concentration_rows,
+                           create_workbook, main, rebuild_from_checkpoints, verify_saved_aggregate)
 from fetch_data import (DAY_SQL, FIELDS, batch_lock, checkpoint_records, collect, digest,
                         normalized_row, output_paths, read_json, save_json, validate_analysis)
 
@@ -38,6 +40,21 @@ def records():
     return result
 
 
+def legacy_data(data):
+    saved = copy.deepcopy(data)
+    saved["schema_version"] = 1
+    groups = [saved["totals"], *saved["weekly"], *saved["countries"], *saved["country_weeks"]]
+    for group in groups:
+        for metric in group["metrics"]:
+            for field in CONCENTRATION_FIELDS:
+                del metric[field]
+    return saved
+
+
+def metric_for_amounts(amounts, top_n=2):
+    return stats(({"tokens": [amount, 0, 0, 0, 0, 0, 0, 0]} for amount in amounts), top_n)["metrics"][0]
+
+
 class FakeReader:
     def __init__(self, source, fail_day=None):
         self.source, self.fail_day, self.calls = source, fail_day, []
@@ -59,6 +76,59 @@ class FakeReader:
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_concentration_exact_coverage_rounding_and_zero_consumption(self):
+        metric = metric_for_amounts([80, 10, 10, 0])
+        self.assertEqual(metric["consumers"], 3)
+        self.assertEqual(metric["top_one_percent_count"], 1)
+        self.assertEqual(metric["top_one_percent_tokens"], 80)
+        self.assertEqual(metric["eighty_percent_user_count"], 1)
+        self.assertEqual(metric_for_amounts([79, 11, 10])["eighty_percent_user_count"], 2)
+        metric = metric_for_amounts([1] * 101)
+        self.assertEqual(metric["top_one_percent_count"], 2)
+        self.assertEqual(metric["eighty_percent_user_count"], 81)
+        large = 2**53 + 1
+        metric = metric_for_amounts([large, large, 1])
+        self.assertEqual(metric["top_one_percent_tokens"], large)
+        self.assertEqual(metric["tokens"], large * 2 + 1)
+        self.assertEqual(metric["eighty_percent_user_count"], 2)
+        empty = metric_for_amounts([0, 0])
+        self.assertIsNone(empty["eighty_percent_user_count"])
+        rows = concentration_rows(empty, metric, 2)
+        self.assertEqual(rows[0]["before"], "无分母")
+        self.assertEqual(rows[2]["before"], "无消费")
+        self.assertEqual(rows[2]["delta"], "不可比较")
+
+    def test_concentration_values_with_constant_total_and_population_changes(self):
+        concentrated = metric_for_amounts([80, 5, 5, 5, 5])
+        dispersed = metric_for_amounts([10] * 10)
+        self.assertEqual(concentrated["tokens"], dispersed["tokens"])
+        rows = concentration_rows(concentrated, dispersed, 2)
+        self.assertEqual((rows[0]["before"], rows[0]["after"], rows[0]["delta"]), (0.85, 0.2, -65.0))
+        self.assertEqual(rows[1]["delta"], -70.0)
+        self.assertEqual((rows[2]["before"], rows[2]["after"], rows[2]["delta"]), (1, 8, 7))
+        self.assertEqual(rows[3]["delta"], 60.0)
+        self.assertIn("80.00%至10.00%", concentration_facts(concentrated, dispersed, 2))
+        self.assertEqual(concentration_rows(dispersed, concentrated, 2)[0]["delta"], 65.0)
+        self.assertTrue(all(row["delta"] == 0 for row in concentration_rows(dispersed, dispersed, 2)))
+        previous, current = metric_for_amounts([45, 45, 10]), metric_for_amounts([50, 25, 25])
+        rows = concentration_rows(previous, current, 2)
+        self.assertEqual(rows[0]["delta"], -15.0)
+        self.assertEqual(rows[1]["delta"], 5.0)
+        self.assertTrue(all("direction" not in row and "judgment" not in row for row in rows))
+
+    def test_legacy_comparison_still_checks_all_original_values(self):
+        data = analyze(records(), configuration())
+        self.assertEqual(data["schema_version"], 2)
+        saved = legacy_data(data)
+        verify_saved_aggregate(data, saved)
+        saved["totals"]["metrics"][0]["tokens"] += 1
+        with self.assertRaisesRegex(ValueError, "不一致"):
+            verify_saved_aggregate(data, saved)
+        saved = copy.deepcopy(data)
+        saved["weekly"][0]["metrics"][0]["eighty_percent_user_count"] += 1
+        with self.assertRaisesRegex(ValueError, "不一致"):
+            verify_saved_aggregate(data, saved)
+
     def test_independent_metrics_and_exact_migration(self):
         data = analyze(records(), configuration())
         self.assertEqual(data["totals"]["active_count"], 6)
@@ -170,6 +240,14 @@ class AnalysisTests(unittest.TestCase):
                 self.assertEqual(workbook["用户消费汇总"]["C9"].fill.fgColor.rgb, "00F3F7FA")
                 self.assertEqual(workbook["用户消费汇总"].freeze_panes, "E8")
                 self.assertEqual(workbook["国家每周变化"].freeze_panes, "G8")
+                self.assertEqual(workbook["消费集中度趋势"].max_row, 22)
+                concentration = list(workbook["消费集中度趋势"].iter_rows(min_row=8, max_row=10, values_only=True))
+                self.assertEqual([row[1] for row in concentration], ["三类消费总额"] * 3)
+                self.assertEqual([row[9] for row in concentration], [3, 2, 2])
+                self.assertTrue(any("消费集中度数值对比" in cell for row in summary for cell in row if isinstance(cell, str)))
+                summary_text = [cell for row in summary for cell in row if isinstance(cell, str)]
+                for word in ("改善", "加重", "更集中", "更分散", "依赖加深", "消费基础扩大"):
+                    self.assertFalse(any(word in text for text in summary_text), word)
                 self.assertEqual(workbook.calculation.calcMode, "autoNoTable")
                 # A country with no users in the last week remains visible as a zero row.
                 rows = list(workbook["国家每周变化"].iter_rows(min_row=8, values_only=True))
@@ -237,7 +315,8 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(second.calls, [20261117, 20261118])
             self.assertEqual(len(list(checkpoint_records(paths, manifest))), 18)
             data = aggregate(paths, manifest)
-            save_json(paths["data"], data)
+            # A completed pre-concentration batch must rebuild with all new metrics.
+            save_json(paths["data"], legacy_data(data))
             manifest.update(stage="json_complete", data_sha256=digest(paths["data"]))
             save_json(paths["manifest"], manifest)
             rebuilt = rebuild_from_checkpoints(paths["manifest"])

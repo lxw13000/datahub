@@ -15,6 +15,7 @@ from fetch_data import FIELDS, dates, parse_date, validate_analysis
 METRICS = ("total", "normal", "lucky", "game", "shop")
 LABELS = ("三类消费总额", "普通礼物", "幸运礼物", "游戏", "道具")
 STATUSES = ("持续消费", "观察期内首次消费", "恢复消费", "活跃但停止消费", "本周未活跃")
+CONCENTRATION_FIELDS = {"top_one_percent_count", "top_one_percent_tokens", "eighty_percent_user_count"}
 
 
 def spend_values(tokens: list[int]) -> list[int]:
@@ -51,14 +52,25 @@ def stats(users: Iterable[dict[str, Any]], top_n: int) -> dict[str, Any]:
         values.sort(reverse=True)
         ascending = list(reversed(values))
         count = len(values)
+        total = sum(values)
+        top_one_percent_count = (count + 99) // 100
+        cumulative, eighty_percent_count = 0, None
+        for index, amount in enumerate(values, 1):
+            cumulative += amount
+            if cumulative * 5 >= total * 4:
+                eighty_percent_count = index
+                break
         # Median uses the average of the two middle observations for even populations.
         median = None
         if count:
             median = str((Decimal(ascending[(count - 1) // 2]) + ascending[count // 2]) / 2)
-        result["metrics"].append({"tokens": sum(values), "consumers": count, "median_tokens": median,
+        result["metrics"].append({"tokens": total, "consumers": count, "median_tokens": median,
                                   "p90_tokens": ascending[ceil(count * 0.90) - 1] if count else None,
                                   "p99_tokens": ascending[ceil(count * 0.99) - 1] if count else None,
-                                  "top_tokens": sum(values[:top_n]), "top_count": min(count, top_n)})
+                                  "top_tokens": sum(values[:top_n]), "top_count": min(count, top_n),
+                                  "top_one_percent_count": top_one_percent_count,
+                                  "top_one_percent_tokens": sum(values[:top_one_percent_count]),
+                                  "eighty_percent_user_count": eighty_percent_count})
     return result
 
 
@@ -311,7 +323,7 @@ def analyze(records: Iterable[tuple[date, list]], source: dict[str, Any], *,
     for metric in range(5):
         if sum(row["tokens"] for row in bands if row["metric"] == metric) != totals["metrics"][metric]["tokens"]:
             raise ValueError("消费分档金额未对平")
-    return {"schema_version": 1, "meta": analysis, "capture_day": capture_day.isoformat(),
+    return {"schema_version": 2, "meta": analysis, "capture_day": capture_day.isoformat(),
             "source": {"rows": sum(row["active_count"] for row in day_rows), "fields": list(FIELDS),
                        "missing_days": [row["day"] for row in day_rows if row["status"] == "无记录，待核实"],
                        "unknown_country_rows": null_country_rows},

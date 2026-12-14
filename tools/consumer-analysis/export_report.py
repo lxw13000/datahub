@@ -16,19 +16,21 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.properties import CalcProperties
 
-from analysis import LABELS, analyze, comparison_insights, spend_values
+from analysis import CONCENTRATION_FIELDS, LABELS, analyze, comparison_insights, spend_values, stats
 from fetch_data import (ROOT, batch_lock, checkpoint_records, collect, digest, find_resume_paths,
                         load_config, output_paths, parse_date, paths_from_manifest, read_json,
                         save_json, validate_analysis)
 
 
 SHEETS = ["分析汇总", "每日消费趋势", "每周消费变化", "用户消费汇总", "高消费用户追踪",
-          "消费用户迁移", "消费变化用户", "消费金额分布", "国家消费分析", "国家每周变化"]
+          "消费用户迁移", "消费变化用户", "消费金额分布", "国家消费分析", "国家每周变化", "消费集中度趋势"]
 FORMATS = {"money": '#,##0.0000;[Red](#,##0.0000)', "percent": "0.00%",
            "count": "#,##0", "text": "@", "date": "yyyy-mm-dd",
            "money2": '#,##0.00;[Red]-#,##0.00', "money_delta2": '+#,##0.00;[Red]-#,##0.00;0.00',
            "count_delta": '+#,##0;[Red]-#,##0;0', "percent_delta": '+0.00%;[Red]-0.00%;0.00%',
-           "pp_delta": '+0.00"个百分点";[Red]-0.00"个百分点";0.00"个百分点"'}
+           "pp_delta": '+0.00"个百分点";[Red]-0.00"个百分点";0.00"个百分点"',
+           "pp_numeric": '+0.00"个百分点";-0.00"个百分点";0.00"个百分点"',
+           "count_numeric_delta": '+#,##0;-#,##0;0'}
 FONT = Font(name="Arial", size=10, color="263746")
 HEADER_FONT = Font(name="Arial", size=10, bold=True, color="FFFFFF")
 TITLE_FONT = Font(name="Arial", size=14, bold=True, color="17324D")
@@ -56,12 +58,19 @@ def money(tokens: Any, rate: Decimal, denominator: int = 1, *, precision: int = 
 
 def metric_values(stat: dict[str, Any], metric: int, rate: Decimal, *, precision=4) -> dict[str, Any]:
     values = stat["metrics"][metric]
+    eighty_count = values["eighty_percent_user_count"]
+    eighty_label = (f"{eighty_count:,}人（{ratio(eighty_count, values['consumers']):.2%}）"
+                    if eighty_count is not None else "无消费")
     return {"metric": LABELS[metric], "active": stat["active_count"], "consumers": values["consumers"],
             "amount": money(values["tokens"], rate, precision=precision), "consumer_rate": ratio(values["consumers"], stat["active_count"]),
             "active_average": money(values["tokens"], rate, stat["active_count"], precision=precision),
             "consumer_average": money(values["tokens"], rate, values["consumers"], precision=precision),
             "median": money(values["median_tokens"], rate, precision=precision), "p90": money(values["p90_tokens"], rate, precision=precision),
-            "p99": money(values["p99_tokens"], rate, precision=precision), "top_share": ratio(values["top_tokens"], values["tokens"])}
+            "p99": money(values["p99_tokens"], rate, precision=precision), "top_share": ratio(values["top_tokens"], values["tokens"]),
+            "top_one_percent_count": values["top_one_percent_count"],
+            "top_one_percent_share": ratio(values["top_one_percent_tokens"], values["tokens"]),
+            "eighty_count": eighty_count if eighty_count is not None else "无消费",
+            "eighty_share": ratio(eighty_count or 0, values["consumers"]), "eighty_label": eighty_label}
 
 
 def common_columns():
@@ -229,6 +238,38 @@ def core_change_rows(previous, current, rate):
     return rows
 
 
+def share_point_change(previous_value, previous_total, current_value, current_total):
+    if not previous_total or not current_total:
+        return "无分母"
+    return float((Decimal(current_value) / current_total - Decimal(previous_value) / previous_total) * 100)
+
+
+def concentration_rows(previous, current, top_n):
+    rows = []
+    for label, key, denominator in ((f"Top {top_n}贡献金额占比", "top_tokens", "tokens"),
+                                    ("前1%消费者贡献占比", "top_one_percent_tokens", "tokens")):
+        rows.append({"metric": label, "before": ratio(previous[key], previous[denominator]),
+                     "after": ratio(current[key], current[denominator]),
+                     "delta": share_point_change(previous[key], previous[denominator], current[key], current[denominator])})
+    before, after = previous["eighty_percent_user_count"], current["eighty_percent_user_count"]
+    rows.append({"metric": "贡献80%金额所需人数", "before": before if before is not None else "无消费",
+                 "after": after if after is not None else "无消费",
+                 "delta": after - before if before is not None and after is not None else "不可比较",
+                 "_formats": {"before": "count", "after": "count", "delta": "count_numeric_delta"}})
+    rows.append({"metric": "上述人数占消费人数比例", "before": ratio(before or 0, previous["consumers"]),
+                 "after": ratio(after or 0, current["consumers"]),
+                 "delta": share_point_change(before or 0, previous["consumers"], after or 0, current["consumers"])})
+    return rows
+
+
+def concentration_facts(previous, current, top_n):
+    if not previous["tokens"] or not current["tokens"]:
+        return "两期存在零消费金额，相应占比及80%金额人数的可比值见下表。"
+    return (f"Top {top_n}贡献占比由{ratio(previous['top_tokens'], previous['tokens']):.2%}至{ratio(current['top_tokens'], current['tokens']):.2%}，"
+            f"前1%贡献占比由{ratio(previous['top_one_percent_tokens'], previous['tokens']):.2%}至{ratio(current['top_one_percent_tokens'], current['tokens']):.2%}，"
+            f"贡献80%金额所需人数由{previous['eighty_percent_user_count']:,}人至{current['eighty_percent_user_count']:,}人。")
+
+
 def write_change_rankings(writer, insights, rate):
     for source, label in (("users", "用户"), ("countries", "国家")):
         id_columns = [("user_id", "用户ID", 17, "text"), ("country_code", "国家代码", 16, "text")]
@@ -273,6 +314,7 @@ def write_summary(workbook, data, rate):
         amount_rate = f"（{ratio(amount_change, before['tokens']):+.2%}）" if before["tokens"] else ""
         count_rate = f"（{ratio(count_change, before['consumers']):+.2%}）" if before["consumers"] else ""
         writer.note(f"总消费{change_phrase(amount_change, '美元', rate)}{amount_rate}，消费人数{change_phrase(count_change, '人')}{count_rate}。", emphasis=True)
+        writer.note(concentration_facts(before, after, meta["top_n"]), emphasis=True)
         changes = [(i, current["metrics"][i]["tokens"] - previous["metrics"][i]["tokens"]) for i in (1, 2, 3)]
         driver, delta = min(changes, key=lambda item: (item[1], item[0]))
         positives = sum(value for _, value in changes if value > 0)
@@ -289,6 +331,12 @@ def write_summary(workbook, data, rate):
         net_change = "持平" if count_change == 0 else "净" + change_phrase(count_change, "人")
         writer.note(f"首次观察到消费或恢复消费共{insights['entered_consumers']:,}人，停止消费共{insights['stopped_consumers']:,}人，消费人数{net_change}。")
         writer.table(columns, core_change_rows(previous, current, rate), filtering=False)
+
+        writer.section("消费集中度数值对比")
+        concentration_columns = [("metric", "集中度指标", 42, "text"), ("before", "上期", 23, "percent"),
+                                 ("after", "本期", 23, "percent"), ("delta", "增减", 23, "pp_numeric")]
+        writer.table(concentration_columns, concentration_rows(before, after, meta["top_n"]), filtering=False)
+        writer.note(f"前1%按正消费人数向上取整，上期{before['top_one_percent_count']}人、本期{after['top_one_percent_count']}人。各期重新排名，固定原Top人群变化在后面单列。")
 
         writer.section("哪类消费带来增减")
         category_columns = [("metric", "消费项目", 42, "text"), ("before", "上期金额($)", 23, "money2"),
@@ -330,13 +378,14 @@ def write_summary(workbook, data, rate):
         writer.note(f"在{core['full_week_count']}个完整周中，{core['top_union']}人曾进入Top {meta['top_n']}，{core['top_intersection']}人每个完整周都在名单中。")
         write_change_rankings(writer, insights, rate)
 
-    writer.section("完整周趋势（三类消费总额）")
+    writer.section("完整周趋势（总额与集中度）")
     trend_columns = [("week", "完整周范围", 42, "text"), ("amount", "消费金额($)", 23, "money2"),
                      ("consumers", "消费人数", 23, "count"), ("consumer_average", "消费用户人均($)", 23, "money2"),
                      ("top_share", f"Top {meta['top_n']}金额占比", 21, "percent"),
-                     ("high_count", "周消费达标人数", 21, "count")]
-    writer.table(trend_columns, ({**metric_values(week, 0, rate, precision=2), "week": week_label(week["week"]),
-                                 "high_count": week["high_count"]} for week in data["weekly"] if week["complete"]), filtering=False)
+                     ("top_one_percent_share", "前1%金额占比", 21, "percent"),
+                     ("eighty_label", "80%金额人数（占比）", 23, "text")]
+    writer.table(trend_columns, ({**metric_values(week, 0, rate, precision=2), "week": week_label(week["week"])}
+                                for week in data["weekly"] if week["complete"]), filtering=False)
     writer.section("整个所选期间的消费概况")
     writer.note(f"所选期间 {meta['start']}至{parse_date(meta['end']) - timedelta(days=1)}，共{totals['active_count']:,}名活跃用户、{data['source']['rows']:,}条用户日记录。")
     if data["source"]["missing_days"]:
@@ -355,6 +404,14 @@ def write_summary(workbook, data, rate):
                             ("p90", "消费用户P90($)", 23, "money2"), ("p99", "消费用户P99($)", 23, "money2"),
                             ("top_share", f"本类Top {meta['top_n']}金额占比", 21, "percent")]
     writer.table(distribution_columns, (metric_values(totals, i, rate, precision=2) for i in range(5)), filtering=False)
+    writer.section("期间集中度（整个所选期间）")
+    period_concentration_columns = [("metric", "消费项目", 42, "text"), ("consumers", "消费人数", 23, "count"),
+                                    ("top_share", f"Top {meta['top_n']}金额占比", 23, "percent"),
+                                    ("top_one_percent_count", "前1%人数", 23, "count"),
+                                    ("top_one_percent_share", "前1%金额占比", 21, "percent"),
+                                    ("eighty_count", "80%金额所需人数", 21, "count"),
+                                    ("eighty_share", "上述人数占比", 23, "percent")]
+    writer.table(period_concentration_columns, (metric_values(totals, i, rate, precision=2) for i in range(5)), filtering=False)
     writer.section("返奖单列（整个所选期间）")
     refund_columns = [("metric", "返奖项目", 42, "text"), ("amount", "返奖金额($)", 23, "money2")]
     writer.table(refund_columns, ({"metric": label, "amount": money(value, rate, precision=2)}
@@ -363,7 +420,9 @@ def write_summary(workbook, data, rate):
     for note in (f"总额=普通礼物+幸运礼物+游戏，道具单列。{meta['coin_tokens_per_usd']}金币=1美元。NULL金额按0处理。",
                  "变化比较使用最近两个相邻完整周，日期范围见页首。完整周为周一至周日，七天均有记录且已结束。",
                  "首次消费仅指观察期内首次观察到消费。停止消费包括活跃零消费及未活跃用户，均仅指本期状态。",
-                 "金额按原始金币计算，汇总显示2位小数、明细4位小数。分位数仅针对正消费用户。",
+                 "金额按原始金币计算，汇总2位、明细4位小数。比例差额按未舍入值计算，以百分点展示。分位数仅针对正消费用户。",
+                 "集中度按每期、本类正消费用户重新排名。前1%人数向上取整，80%人数为累计金额达到80%所需的最少人数。",
+                 "集中度与消费金额、消费人数、人均消费并列展示。零消费期的占比和80%金额人数使用缺失标记。",
                  "增长、下降分别按原始金额排序。变化榜列出影响最大的5个用户和国家，其余记录见明细。"):
         writer.note(note)
     return writer
@@ -538,8 +597,7 @@ def write_details(workbook, data, rate):
                              ("consumer_delta", "消费人数变化", 20, "count")]
     writer = SheetWriter(workbook, SHEETS[9], "可比较周优先、日期倒序。各周国家按三类消费金额变化绝对值排序。无活跃用户的国家仍保留零值行。", country_week_columns, freeze_at="G8")
     lookup = {(row["week"], row["country_code"]): row for row in data["country_weeks"]}
-    empty = {"active_count": 0, "metrics": [{"tokens": 0, "consumers": 0, "median_tokens": None,
-                                           "p90_tokens": None, "p99_tokens": None, "top_tokens": 0} for _ in range(5)]}
+    empty = stats((), meta["top_n"])
 
     def country_week_rows():
         ordered_weeks = sorted(data["weekly"], key=lambda week: (bool(week["previous_week"]), week["week"]), reverse=True)
@@ -562,9 +620,41 @@ def write_details(workbook, data, rate):
     writer.table(country_week_columns, country_week_rows())
 
 
+def write_concentration(workbook, data, rate):
+    meta = data["meta"]
+    columns = [("metric", "消费项目", 22, "text"), ("week", "完整周范围", 34, "text"),
+               ("consumers", "消费人数", 15, "count"), ("amount", "消费金额($)", 22, "money"),
+               ("consumer_average", "消费用户人均($)", 24, "money"),
+               ("top_share", f"Top {meta['top_n']}金额占比", 22, "percent"),
+               ("top_one_percent_count", "前1%消费者人数", 22, "count"),
+               ("top_one_percent_share", "前1%金额占比", 22, "percent"),
+               ("eighty_count", "80%金额所需人数", 24, "count"),
+               ("eighty_share", "上述人数占消费人数", 26, "percent"),
+               ("top_one_point_delta", "前1%占比较上期增减", 29, "pp_numeric")]
+    description = "按消费项目分组，完整周按时间递增。按本类正消费用户重新排名，前1%人数向上取整。"
+    if not data["full_weeks"]:
+        description = "所选范围暂无完整周。整个所选期间的集中度见分析汇总。"
+    writer = SheetWriter(workbook, SHEETS[10], description, columns)
+    lookup = {week["week"]: week for week in data["weekly"]}
+
+    def rows():
+        for metric in range(5):
+            for week in data["weekly"]:
+                if not week["complete"]:
+                    continue
+                point_delta = "无相邻可比周"
+                if week["previous_week"]:
+                    previous = lookup[week["previous_week"]]["metrics"][metric]
+                    current = week["metrics"][metric]
+                    point_delta = share_point_change(previous["top_one_percent_tokens"], previous["tokens"],
+                                                     current["top_one_percent_tokens"], current["tokens"])
+                yield {**metric_values(week, metric, rate), "week": week_label(week["week"]), "top_one_point_delta": point_delta}
+    writer.table(columns, rows())
+
+
 def create_workbook(data: dict[str, Any], output: Path, *, before_publish=None):
-    if data.get("schema_version") != 1:
-        raise ValueError("不支持的聚合数据版本")
+    if data.get("schema_version") != 2:
+        raise ValueError("聚合数据需重算集中度，请用 --rebuild-from-checkpoints 重建")
     validate_analysis(data["meta"], check_today=False)
     if output.exists():
         raise ValueError(f"报表已存在，拒绝覆盖：{output}")
@@ -577,6 +667,7 @@ def create_workbook(data: dict[str, Any], output: Path, *, before_publish=None):
         rate = Decimal(data["meta"]["coin_tokens_per_usd"])
         write_summary(workbook, data, rate)
         write_details(workbook, data, rate)
+        write_concentration(workbook, data, rate)
         workbook.active = 0
         workbook.save(temporary)
         checked = load_workbook(temporary, read_only=True, data_only=False)
@@ -606,6 +697,22 @@ def aggregate(paths, manifest):
                    capture_day=parse_date(manifest["capture_day"]))
 
 
+def verify_saved_aggregate(data: dict[str, Any], saved: dict[str, Any]) -> None:
+    """Keep validating every legacy value when new derived metrics are added."""
+    if saved.get("schema_version") not in {1, 2}:
+        raise ValueError("不支持的聚合 JSON 版本")
+    comparable = data
+    if saved["schema_version"] == 1:
+        def legacy_stat(stat):
+            return {**stat, "metrics": [{key: value for key, value in metric.items() if key not in CONCENTRATION_FIELDS}
+                                       for metric in stat["metrics"]]}
+        comparable = {**data, "schema_version": 1, "totals": legacy_stat(data["totals"])}
+        for collection in ("weekly", "countries", "country_weeks"):
+            comparable[collection] = [legacy_stat(row) for row in data[collection]]
+    if comparable != saved:
+        raise ValueError("检查点重算与已保存聚合 JSON 不一致")
+
+
 def rebuild_from_checkpoints(manifest_path: Path) -> Path:
     paths = paths_from_manifest(manifest_path)
     with batch_lock(paths["lock"]):
@@ -615,8 +722,7 @@ def rebuild_from_checkpoints(manifest_path: Path) -> Path:
         if digest(paths["data"]) != manifest.get("data_sha256"):
             raise ValueError("最终聚合 JSON 校验失败")
         data = aggregate(paths, manifest)
-        if data != read_json(paths["data"]):
-            raise ValueError("检查点重算与已保存聚合 JSON 不一致")
+        verify_saved_aggregate(data, read_json(paths["data"]))
         output = paths["report"].with_name(paths["report"].stem + "-重建-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f") + ".xlsx")
         create_workbook(data, output)
         return output
@@ -649,8 +755,7 @@ def main():
         if manifest["stage"] == "json_complete":
             # Verify checkpoints even when collection finished before an earlier export failure.
             data = aggregate(paths, manifest)
-            if data != read_json(paths["data"]):
-                raise ValueError("检查点重算与聚合 JSON 不一致")
+            verify_saved_aggregate(data, read_json(paths["data"]))
         else:
             data = aggregate(paths, manifest)
             save_json(paths["data"], data)
