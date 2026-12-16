@@ -38,7 +38,7 @@ services:
       bootstrap.memory_lock: "true"
       # 测试数据量和查询压力较小，1G堆足够且能为生产ES保留内存。
       ES_JAVA_OPTS: "-Xms1g -Xmx1g -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
-      ELASTIC_PASSWORD: "es2peter" # elastic账号密码
+      ELASTIC_PASSWORD: "BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!" # elastic账号密码
     ports:
       # 宿主机端口仅用于本地IDE或运维检查；容器间访问使用9200/9300。
       - "9211:9200"

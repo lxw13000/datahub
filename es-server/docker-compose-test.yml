@@ -32,7 +32,7 @@ services:
       MYSQL_PWD: ${MYSQL_PWD:-SADFH28!asoaignljASjacoOs}
       ES_URIS: ${ES_URIS:-elasticsearch8-test:9200}
       ES_USERNAME: ${ES_USERNAME:-elastic}
-      ES_PASSWORD: ${ES_PASSWORD:-es2peter}
+      ES_PASSWORD: ${ES_PASSWORD:-BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
     ports:
       # 发布到宿主机全部网络接口；Nginx在本机仍通过127.0.0.1:9003访问。
       - "${SERVER_PORT:-9003}:${SERVER_PORT:-9003}"
@@ -65,7 +65,7 @@ services:
       MYSQL_PWD: ${MYSQL_PWD:-SADFH28!asoaignljASjacoOs}
       ES_URIS: ${ES_URIS:-elasticsearch8-test:9200}
       ES_USERNAME: ${ES_USERNAME:-elastic}
-      ES_PASSWORD: ${ES_PASSWORD:-es2peter}
+      ES_PASSWORD: ${ES_PASSWORD:-BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
     ports:
       - "${QUERY_PORT:-9004}:${QUERY_PORT:-9004}"
     volumes:

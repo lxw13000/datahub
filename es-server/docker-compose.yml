@@ -38,7 +38,7 @@ services:
       # ES配置。容器间通过共享Docker网络访问ES内部端口。
       ES_URIS: ${ES_URIS:-elasticsearch8:9200}
       ES_USERNAME: ${ES_USERNAME:-elastic}
-      ES_PASSWORD: ${ES_PASSWORD:-es2peter}
+      ES_PASSWORD: ${ES_PASSWORD:-CcHFV4Hq1vvx6Z01u8WH6wwA9qCCc63!}
     ports:
       # 发布到宿主机全部网络接口；Nginx在本机仍通过127.0.0.1:8002访问。
       - "${SERVER_PORT:-8002}:${SERVER_PORT:-8002}"
@@ -71,7 +71,7 @@ services:
       MYSQL_PWD: ${MYSQL_PWD:-86b0!e5b3d2510BBF6439c788E4#36d5}
       ES_URIS: ${ES_URIS:-elasticsearch8:9200}
       ES_USERNAME: ${ES_USERNAME:-elastic}
-      ES_PASSWORD: ${ES_PASSWORD:-es2peter}
+      ES_PASSWORD: ${ES_PASSWORD:-CcHFV4Hq1vvx6Z01u8WH6wwA9qCCc63!}
     ports:
       - "${QUERY_PORT:-8003}:${QUERY_PORT:-8003}"
     volumes:

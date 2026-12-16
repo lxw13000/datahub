@@ -12,9 +12,9 @@ spring:
           max-wait: 2000ms
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://47.128.144.26:3306/sano?useUnicode=true&characterEncoding=UTF8&zeroDateTimeBehavior=convertToNull&allowMultiQueries=true&useSSL=false&serverTimezone=Asia/Chongqing&allowPublicKeyRetrieval=true
-    username: ${MYSQL_UNM:root}
-    password: ${MYSQL_PWD:SADFH28!asoaignljASjacoOs}
+    url: jdbc:mysql://127.0.0.1:11123/sano?useUnicode=true&characterEncoding=UTF8&zeroDateTimeBehavior=convertToNull&allowMultiQueries=true&useSSL=false&serverTimezone=Asia/Chongqing&allowPublicKeyRetrieval=true
+    username: ${MYSQL_UNM:sano}
+    password: ${MYSQL_PWD:Jfalnsnso!asldfnKSKlas2#}
     hikari:
       # 导入任务串行读取MySQL，限制连接池规模，避免误触发并发任务占用过多数据库连接。
       maximum-pool-size: 5
@@ -52,7 +52,7 @@ sano:
     #    uris: ${ES_URIS:127.0.0.1:9201}
     uris: ${ES_URIS:es-test.fofunlive.net}
     username: ${ES_USERNAME:elastic}
-    password: ${ES_PASSWORD:es2peter}
+    password: ${ES_PASSWORD:BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
     socket-timeout: 600000
     connection-timeout: 500000
     connection-request-timeout: 5000

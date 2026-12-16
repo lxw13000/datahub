@@ -52,7 +52,7 @@ sano:
     # 宿主机直接运行时访问正式ES的9201端口；Docker部署由Compose覆盖为elasticsearch8:9200。
     uris: ${ES_URIS:127.0.0.1:9201}
     username: ${ES_USERNAME:elastic}
-    password: ${ES_PASSWORD:es2peter}
+    password: ${ES_PASSWORD:CcHFV4Hq1vvx6Z01u8WH6wwA9qCCc63!}
     socket-timeout: 600000
     connection-timeout: 500000
     connection-request-timeout: 5000

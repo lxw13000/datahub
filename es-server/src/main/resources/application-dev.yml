@@ -55,7 +55,7 @@ sano:
 #        uris: ${ES_URIS:127.0.0.1:9201}
     uris: ${ES_URIS:es-test.fofunlive.net}
     username: ${ES_USERNAME:elastic}
-    password: ${ES_PASSWORD:es2peter}
+    password: ${ES_PASSWORD:BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
     socket-timeout: 600000
     connection-timeout: 500000
     connection-request-timeout: 5000
