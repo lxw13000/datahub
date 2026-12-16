@@ -33,7 +33,7 @@ services:
 
       # MySQL配置。生产部署建议通过环境变量覆盖默认值。
       MYSQL_UNM: ${MYSQL_UNM:-admin}
-      MYSQL_PWD: ${MYSQL_PWD:-fl#alHGaldsj!skgnn2850allgnJsHg}
+      MYSQL_PWD: ${MYSQL_PWD:-86b0!e5b3d2510BBF6439c788E4#36d5}
 
       # ES配置。容器间通过共享Docker网络访问ES内部端口。
       ES_URIS: ${ES_URIS:-elasticsearch8:9200}
@@ -68,7 +68,7 @@ services:
       SANO_ES_IMPORT_T_PLUS_ONE_ENABLED: "false"
       JAVA_OPTS: "-Xms512m -Xmx768m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
       MYSQL_UNM: ${MYSQL_UNM:-admin}
-      MYSQL_PWD: ${MYSQL_PWD:-fl#alHGaldsj!skgnn2850allgnJsHg}
+      MYSQL_PWD: ${MYSQL_PWD:-86b0!e5b3d2510BBF6439c788E4#36d5}
       ES_URIS: ${ES_URIS:-elasticsearch8:9200}
       ES_USERNAME: ${ES_USERNAME:-elastic}
       ES_PASSWORD: ${ES_PASSWORD:-es2peter}

@@ -14,7 +14,7 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://database-1-instance-1-ap-southeast-1b.cbiiioywwvwg.ap-southeast-1.rds.amazonaws.com:3306/sano-prod?useUnicode=true&characterEncoding=UTF8&zeroDateTimeBehavior=convertToNull&allowMultiQueries=true&useSSL=false&serverTimezone=Asia/Chongqing&allowPublicKeyRetrieval=true
     username: ${MYSQL_UNM:admin}
-    password: ${MYSQL_PWD:fl#alHGaldsj!skgnn2850allgnJsHg}
+    password: ${MYSQL_PWD:86b0!e5b3d2510BBF6439c788E4#36d5}
     hikari:
       # 导入任务串行读取MySQL，限制连接池规模，避免误触发并发任务占用过多数据库连接。
       maximum-pool-size: 5
