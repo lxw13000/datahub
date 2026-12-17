@@ -7,6 +7,7 @@ import com.tsd.sano.es.modules.config.IndexMode;
 import com.tsd.sano.es.modules.config.SyncTableConfig;
 import com.tsd.sano.es.modules.index.EsIndexNameResolver;
 import com.tsd.sano.es.modules.coordination.service.SyncDrainCoordinator;
+import com.tsd.sano.es.modules.notify.model.SyncNotifyContext;
 import com.tsd.sano.es.modules.reconcile.service.ReconcileStatisticsService;
 import com.tsd.sano.es.modules.tplusone.model.ImportStatistics;
 import com.tsd.sano.es.modules.tplusone.model.HistoryImportResult;
@@ -750,13 +751,13 @@ public class TPlusOneImportTask {
             terminalUpdateAttempted = true;
             importTaskService.updateTask(task);
             persistenceSafe = true;
-            notifyService.notifySuccess(task, statistics);
             try {
-                // 对账是独立异步副作用；提交失败不能覆盖已经持久化的SUCCESS任务终态。
-                reconcileStatisticsService.reconcile(table, importDate);
+                // 对账合并通知仅使用快照；提交失败不改变已保存的成功状态。
+                reconcileStatisticsService.reconcile(table, importDate, SyncNotifyContext.from(task, statistics));
             } catch (RuntimeException reconcileError) {
                 log.warn("===> ES-TPlusOne reconcile submit failed after task success. taskId={}, error={}",
                         task.getTaskId(), reconcileError.getMessage(), reconcileError);
+                notifyService.notifyReconcileUnavailable(task, statistics, reconcileError);
             }
         } catch (Exception e) {
             terminalError = StringUtils.left(e.getMessage(), 1000);

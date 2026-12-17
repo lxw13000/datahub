@@ -2,6 +2,8 @@ package com.tsd.sano.es.modules.tplusone.service;
 
 import com.tsd.sano.es.modules.config.EsImportProperties;
 import com.tsd.sano.es.modules.notify.model.NotifyMessage;
+import com.tsd.sano.es.modules.notify.model.SyncNotifyContext;
+import com.tsd.sano.es.modules.notify.service.SyncMessageFormatter;
 import com.tsd.sano.es.modules.notify.service.NotifyService;
 import com.tsd.sano.es.modules.tplusone.model.ImportStatistics;
 import com.tsd.sano.es.modules.tplusone.model.HistoryImportResult;
@@ -10,8 +12,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-
-import java.time.Duration;
 
 /**
  * T+1任务及人工历史导入的业务通知服务。
@@ -27,128 +27,49 @@ public class TPlusOneNotifyService {
     /** T+1消息标题前缀。 */
     private static final String SUBJECT_PREFIX = "[SANO-ES]";
 
-    /** 累计计数仅作执行参考，避免被当作最终入库数量或对账结论。 */
-    private static final String STATISTICS_NOTE = "统计说明：累计为已保存的处理统计，包含续跑重放，不等于ES最终唯一文档数；"
-            + "累计失败不代表最终缺失数，数据完整性以对账为准。";
-
     /** 同步参数，用于超时通知展示任务运行上限。 */
     private final EsImportProperties properties;
 
     /** 公共通知通道服务。 */
     private final NotifyService notifyService;
 
+    private final SyncMessageFormatter messageFormatter;
+
     /**
      * 注入同步参数和公共通知服务。
      */
-    public TPlusOneNotifyService(EsImportProperties properties, NotifyService notifyService) {
+    public TPlusOneNotifyService(EsImportProperties properties, NotifyService notifyService,
+                                SyncMessageFormatter messageFormatter) {
         this.properties = properties;
         this.notifyService = notifyService;
+        this.messageFormatter = messageFormatter;
     }
 
-    /**
-     * 发送T+1任务成功通知。
-     */
-    public void notifySuccess(SanoImportTask task, ImportStatistics statistics) {
+    /** 对账未提交时也报告导入结果，不改变已保存的成功状态。 */
+    public void notifyReconcileUnavailable(SanoImportTask task, ImportStatistics statistics, Throwable error) {
         try {
-            String title = buildTitle("ES导入成功", task);
-            long bulkCount = statistics == null ? 0L : statistics.getBulkCount().get();
-            String content = new StringBuilder(384)
-                    .append(title).append('\n')
-                    .append("任务ID：").append(task.getTaskId()).append('\n')
-                    .append("表名：").append(task.getTableName()).append('\n')
-                    .append("索引：").append(task.getIndexName()).append('\n')
-                    .append("同步范围：").append(task.getImportDate() == null
-                            ? "SINGLE全量Bootstrap" : task.getImportDate()).append('\n')
-                    .append("结果：成功").append('\n')
-                    .append("源端总数：").append(task.getTotalCount()).append('\n')
-                    .append("累计处理成功：").append(task.getSuccessCount()).append('\n')
-                    .append("累计处理失败：").append(task.getFailedCount()).append('\n')
-                    .append("本次Bulk响应批次：").append(bulkCount).append('\n')
-                    .append("安全断点ID：").append(task.getLastSuccessId()).append('\n')
-                    .append("耗时ms：").append(costMs(task)).append('\n')
-                    .append(STATISTICS_NOTE)
-                    .toString();
-            notifyService.send(new NotifyMessage("SUCCESS", taskId(task), title, content));
-        } catch (Exception error) {
-            log.error("===> ES-TPlusOne notify success failed before send. taskId={}, error={}",
-                    taskId(task), error.getMessage(), error);
+            notifyService.send(messageFormatter.imported(SyncNotifyContext.from(task, statistics), error));
+        } catch (Exception notifyError) {
+            log.error("===> ES-TPlusOne notify import result failed. taskId={}, error={}",
+                    taskId(task), notifyError.getMessage(), notifyError);
         }
     }
 
-    /**
-     * 发送T+1任务失败通知。
-     */
     public void notifyFailed(SanoImportTask task, ImportStatistics statistics, Throwable taskError) {
         try {
-            String title = buildTitle("ES导入失败", task);
-            long currentRead = statistics == null ? 0L : statistics.getRead().get();
-            long currentSuccess = statistics == null ? 0L : statistics.getSuccess().get();
-            long currentFailed = statistics == null ? 0L : statistics.getFailed().get();
-            String errorMessage = taskError == null ? task.getLastError() : taskError.getMessage();
-            String content = new StringBuilder(512)
-                    .append(title).append('\n')
-                    .append("任务ID：").append(task.getTaskId()).append('\n')
-                    .append("表名：").append(task.getTableName()).append('\n')
-                    .append("索引：").append(task.getIndexName()).append('\n')
-                    .append("同步范围：").append(task.getImportDate() == null
-                            ? "SINGLE全量Bootstrap" : task.getImportDate()).append('\n')
-                    .append("结果：失败").append('\n')
-                    .append("源端总数：").append(task.getTotalCount()).append('\n')
-                    .append("本次读取：").append(currentRead).append('\n')
-                    .append("本次处理成功：").append(currentSuccess).append('\n')
-                    .append("本次处理失败：").append(currentFailed).append('\n')
-                    .append("累计处理成功：").append(task.getSuccessCount()).append('\n')
-                    .append("累计处理失败：").append(task.getFailedCount()).append('\n')
-                    .append("安全断点ID：").append(task.getLastSuccessId()).append('\n')
-                    .append("执行次数：").append(task.getRunCount()).append('\n')
-                    .append("耗时ms：").append(costMs(task)).append('\n')
-                    .append("错误：").append(StringUtils.left(errorMessage, 800)).append('\n')
-                    // 失败路径可能未合并本轮计数，因此本次与已保存累计数分开展示，不在通知中相加。
-                    .append(STATISTICS_NOTE)
-                    .toString();
-            notifyService.send(new NotifyMessage("FAILED", taskId(task), title, content));
+            notifyService.send(messageFormatter.failed(
+                    SyncNotifyContext.from(task, statistics), taskError, task.getLastError()));
         } catch (Exception error) {
             log.error("===> ES-TPlusOne notify failure failed before send. taskId={}, error={}",
                     taskId(task), error.getMessage(), error);
         }
     }
 
-    /**
-     * 发送T+1任务达到运行上限后的暂停通知。
-     */
     public void notifyTimeoutPartial(SanoImportTask task, ImportStatistics statistics) {
         try {
-            String title = buildTitle("ES导入暂停", task);
-            long total = task.getTotalCount();
-            long success = task.getSuccessCount();
-            long failed = task.getFailedCount();
-            long currentRead = statistics == null ? 0L : statistics.getRead().get();
-            long currentSuccess = statistics == null ? 0L : statistics.getSuccess().get();
-            long currentFailed = statistics == null ? 0L : statistics.getFailed().get();
-            String content = new StringBuilder(512)
-                    .append(title).append('\n')
-                    .append("任务ID：").append(task.getTaskId()).append('\n')
-                    .append("表名：").append(task.getTableName()).append('\n')
-                    .append("索引：").append(task.getIndexName()).append('\n')
-                    .append("同步范围：").append(task.getImportDate() == null
-                            ? "SINGLE全量Bootstrap" : task.getImportDate()).append('\n')
-                    .append("结果：达到运行时长，已暂停").append('\n')
-                    .append("源端总数：").append(total).append('\n')
-                    .append("累计处理成功：").append(success).append('\n')
-                    .append("累计处理失败：").append(failed).append('\n')
-                    // 累计处理数可能包含重放，不能用源端总数减累计数推算剩余；续跑依据安全断点。
-                    .append("本次读取：").append(currentRead).append('\n')
-                    .append("本次处理成功：").append(currentSuccess).append('\n')
-                    .append("本次处理失败：").append(currentFailed).append('\n')
-                    .append("安全断点ID：").append(task.getLastSuccessId()).append('\n')
-                    .append("最大运行分钟：")
-                    .append(properties.getTPlusOne().getMaxRunMinutes()).append('\n')
-                    .append("耗时ms：").append(costMs(task)).append('\n')
-                    .append("说明：已停止继续读取MySQL，后续从安全断点继续同步，允许重放。 ").append('\n')
-                    .append(STATISTICS_NOTE)
-                    .toString();
-            notifyService.send(new NotifyMessage(
-                    "TIMEOUT_PARTIAL", taskId(task), title, content));
+            notifyService.send(messageFormatter.paused(SyncNotifyContext.from(task, statistics),
+                    statistics == null ? null : statistics.getStopReason(),
+                    properties.getTPlusOne().getMaxRunMinutes()));
         } catch (Exception error) {
             log.error("===> ES-TPlusOne notify timeout partial failed before send. taskId={}, error={}",
                     taskId(task), error.getMessage(), error);
@@ -190,23 +111,6 @@ public class TPlusOneNotifyService {
             log.error("===> ES-TPlusOne history notify failed. operationId={}, error={}",
                     result.getOperationId(), error.getMessage(), error);
         }
-    }
-
-    /**
-     * 构建T+1消息标题。
-     */
-    private String buildTitle(String eventTitle, SanoImportTask task) {
-        return SUBJECT_PREFIX + " " + eventTitle + " " + task.getIndexName();
-    }
-
-    /**
-     * 计算当前任务执行耗时。
-     */
-    private long costMs(SanoImportTask task) {
-        if (task == null || task.getStartedAt() == null || task.getFinishedAt() == null) {
-            return 0L;
-        }
-        return Duration.between(task.getStartedAt(), task.getFinishedAt()).toMillis();
     }
 
     /**

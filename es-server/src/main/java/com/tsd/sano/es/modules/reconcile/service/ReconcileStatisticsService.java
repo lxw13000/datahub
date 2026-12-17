@@ -14,6 +14,8 @@ import com.tsd.sano.es.modules.config.IndexMode;
 import com.tsd.sano.es.modules.index.EsIndexManager;
 import com.tsd.sano.es.modules.index.EsIndexNameResolver;
 import com.tsd.sano.es.modules.notify.model.NotifyMessage;
+import com.tsd.sano.es.modules.notify.model.SyncNotifyContext;
+import com.tsd.sano.es.modules.notify.service.SyncMessageFormatter;
 import com.tsd.sano.es.modules.notify.service.NotifyService;
 import com.tsd.sano.es.modules.reconcile.model.ReconcileResult;
 import com.tsd.sano.es.modules.reconcile.model.HistoryReconcileResult;
@@ -68,6 +70,8 @@ public class ReconcileStatisticsService {
      */
     private final NotifyService notifyService;
 
+    private final SyncMessageFormatter messageFormatter;
+
     /**
      * 注入MySQL、ES索引操作和通知能力。
      */
@@ -75,12 +79,14 @@ public class ReconcileStatisticsService {
             JdbcTemplate jdbcTemplate,
             ElasticsearchClient client,
             EsIndexManager indexManager,
-            NotifyService notifyService
+            NotifyService notifyService,
+            SyncMessageFormatter messageFormatter
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.client = client;
         this.indexManager = indexManager;
         this.notifyService = notifyService;
+        this.messageFormatter = messageFormatter;
     }
 
     /**
@@ -91,9 +97,27 @@ public class ReconcileStatisticsService {
      */
     @Async("esReconcileExecutor")
     public void reconcile(SyncTableConfig tableConfig, LocalDate reconcileDate) {
+        reconcileInternal(tableConfig, reconcileDate, null);
+    }
+
+    /** 日常导入携带通知快照，独立对账仍使用原入口。 */
+    @Async("esReconcileExecutor")
+    public void reconcile(SyncTableConfig tableConfig, LocalDate reconcileDate, SyncNotifyContext context) {
+        reconcileInternal(tableConfig, reconcileDate, context);
+    }
+
+    private void reconcileInternal(SyncTableConfig tableConfig, LocalDate reconcileDate, SyncNotifyContext context) {
         if (!tableConfig.isReconcile()) {
             log.info("===> ES-Reconcile skipped by table config. table={}, date={}",
                     tableConfig.getTableName(), reconcileDate);
+            if (context != null) {
+                try {
+                    notifyService.send(messageFormatter.imported(context, null));
+                } catch (Exception error) {
+                    log.error("===> ES-Reconcile skipped result notify failed. table={}, error={}",
+                            tableConfig.getTableName(), error.getMessage(), error);
+                }
+            }
             return;
         }
 
@@ -172,7 +196,7 @@ public class ReconcileStatisticsService {
                 log.info("===> ES-Reconcile elasticsearch statistics skipped because mysql is empty. "
                                 + "table={}, index={}, date={}",
                         tableName, indexName, statisticsDate);
-                notifyResult(result);
+                notifyResult(result, context);
                 return;
             }
 
@@ -217,7 +241,7 @@ public class ReconcileStatisticsService {
 
             ReconcileResult result = ReconcileResult.completed(
                     tableName, indexName, statisticsDate, mysqlStatistics, esStatistics);
-            notifyResult(result);
+            notifyResult(result, context);
         } catch (RuntimeException | IOException error) {
             String message = StringUtils.defaultIfBlank(
                     error.getMessage(), error.getClass().getSimpleName());
@@ -225,7 +249,7 @@ public class ReconcileStatisticsService {
                     tableName, indexName, statisticsDate, mysqlStatistics, esStatistics, message);
             log.error("===> ES-Reconcile execution failed. table={}, index={}, date={}, error={}",
                     tableName, indexName, statisticsDate, message, error);
-            notifyResult(result);
+            notifyResult(result, context);
         }
     }
 
@@ -374,53 +398,13 @@ public class ReconcileStatisticsService {
      *
      * <p>每次结果只发送一份中文通知；内部状态及事件标识不变，通知异常不改变对账或同步状态。</p>
      */
-    private void notifyResult(ReconcileResult result) {
+    private void notifyResult(ReconcileResult result, SyncNotifyContext context) {
         try {
-            // 中文仅用于消息展示，不修改枚举值或下游识别使用的RECONCILE_*事件标识。
-            String statusText = switch (result.status()) {
-                case MATCHED -> "匹配成功";
-                case MIS_MATCHED -> "数据不一致";
-                case MYSQL_EMPTY -> "MySQL无数据，未对账";
-                case FAILED -> "对账执行失败";
-            };
-            String title = SUBJECT_PREFIX + " ES数据对账 " + statusText + " " + result.indexName();
-            StringBuilder content = new StringBuilder(480)
-                    .append(title).append('\n')
-                    .append("表名：").append(result.tableName()).append('\n')
-                    .append("索引：").append(result.indexName()).append('\n')
-                    .append("统计范围：").append(result.reconcileDate() == null
-                            ? "全表现状（SINGLE）" : result.reconcileDate()).append('\n')
-                    .append("结果：").append(statusText).append('\n')
-                    .append("MySQL：").append(formatStatistics(result.mysql())).append('\n')
-                    .append("Elasticsearch：").append(formatStatistics(result.elasticsearch()));
-            if (StringUtils.isNotBlank(result.error())) {
-                content.append('\n').append("错误：").append(StringUtils.left(result.error(), 800));
-            }
-            notifyService.send(new NotifyMessage(
-                    "RECONCILE_" + result.status().name(),
-                    result.indexName(),
-                    title,
-                    content.toString()
-            ));
+            notifyService.send(messageFormatter.reconciled(context, result));
         } catch (Exception notifyError) {
             log.error("===> ES-Reconcile notify failed before send. table={}, date={}, error={}",
-                    result == null ? null : result.tableName(),
-                    result == null ? null : result.reconcileDate(),
-                    notifyError.getMessage(),
-                    notifyError);
+                    result.tableName(), result.reconcileDate(), notifyError.getMessage(), notifyError);
         }
-    }
-
-    /**
-     * 中文展示单侧统计；统计未取得显示“未获取”，空数据的ID显示“无”。
-     */
-    private String formatStatistics(ReconcileResult.Statistics statistics) {
-        if (statistics == null) {
-            return "未获取";
-        }
-        return "计数=" + statistics.count()
-                + "，最小ID=" + (statistics.minId() == null ? "无" : statistics.minId())
-                + "，最大ID=" + (statistics.maxId() == null ? "无" : statistics.maxId());
     }
 
     /**
