@@ -1,8 +1,11 @@
 spring:
   data:
     redis:
-      host: 127.0.0.1
-      port: 6379
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      database: ${REDIS_DATABASE:0}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
       timeout: 3000ms
       lettuce:
         pool:
@@ -12,9 +15,9 @@ spring:
           max-wait: 2000ms
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://database-1-instance-1-ap-southeast-1b.cbiiioywwvwg.ap-southeast-1.rds.amazonaws.com:3306/sano-prod?useUnicode=true&characterEncoding=UTF8&zeroDateTimeBehavior=convertToNull&allowMultiQueries=true&useSSL=false&serverTimezone=Asia/Chongqing&allowPublicKeyRetrieval=true
-    username: ${MYSQL_UNM:admin}
-    password: ${MYSQL_PWD:86b0!e5b3d2510BBF6439c788E4#36d5}
+    url: ${MYSQL_JDBC_URL}
+    username: ${MYSQL_UNM}
+    password: ${MYSQL_PWD}
     hikari:
       # 导入任务串行读取MySQL，生产限制连接池规模，避免误触发并发任务占用过多数据库连接。
       maximum-pool-size: 5
@@ -40,6 +43,8 @@ logging:
     com.zaxxer.hikari: INFO
 
 sano:
+  api:
+    tokens: ${SANO_API_TOKENS}
   # all与query都开放查询；query关闭T+1同步能力。
   server-mode: ${SANO_SERVER_MODE:all}
   log:
@@ -49,10 +54,9 @@ sano:
     total-size-cap: 10GB
     async-queue-size: 8192
   es:
-    # 宿主机直接运行时访问正式ES的9201端口；Docker部署由Compose覆盖为elasticsearch8:9200。
-    uris: ${ES_URIS:127.0.0.1:9201}
-    username: ${ES_USERNAME:elastic}
-    password: ${ES_PASSWORD:CcHFV4Hq1vvx6Z01u8WH6wwA9qCCc63!}
+    uris: ${ES_URIS}
+    username: ${ES_USERNAME}
+    password: ${ES_PASSWORD}
     socket-timeout: 600000
     connection-timeout: 500000
     connection-request-timeout: 5000
@@ -67,9 +71,9 @@ sano:
       # 飞书/Lark机器人开关。
       enabled: ${LARK_NOTIFY_ENABLED:true}
       # 飞书/Lark机器人webhook地址。
-      webhook-url: ${LARK_WEBHOOK_URL:https://open.larksuite.com/open-apis/bot/v2/hook/b99cf729-136e-40e6-90b7-0ec5e8c61ebb}
+      webhook-url: ${LARK_WEBHOOK_URL:}
       # 机器人签名密钥；未启用签名时留空。
-      secret: ${LARK_WEBHOOK_SECRET:WJ83ViVAM6RbDUjuxhvtah}
+      secret: ${LARK_WEBHOOK_SECRET:}
   import:
     # T+1写入资源和安全排空参数。
     common:

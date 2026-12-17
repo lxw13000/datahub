@@ -43,6 +43,8 @@ logging:
     com.zaxxer.hikari: INFO
 
 sano:
+  api:
+    tokens: ${SANO_API_TOKENS:sano-es-Z1q7n2V4m8K5x9P3d6R0h4T8w2Y7c1F,sano-es-B6v3L9a1Q5e8N2u7G4k0S6p9X3j5M8d,sano-es-H4r8C2z6W1f9J5t3K7m0D4q8V2y6P1n}
   # all提供查询并启用同步；query同样提供查询，但关闭所有同步任务和流水线。
   server-mode: all
   log:

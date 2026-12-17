@@ -20,6 +20,9 @@ services:
     cpus: "2.0"
     mem_limit: 1536m
     mem_reservation: 768m
+    # 连接信息集中保存在对应env文件，主实例和查询接管实例共用。
+    env_file:
+      - ${ENV_FILE:-.env.test}
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: test
@@ -28,11 +31,6 @@ services:
       SANO_SERVER_MODE: ${SANO_SERVER_MODE:-all}
       SANO_ES_IMPORT_T_PLUS_ONE_ENABLED: ${SANO_ES_IMPORT_T_PLUS_ONE_ENABLED:-true}
       JAVA_OPTS: "-Xms512m -Xmx1g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/es-server"
-      MYSQL_UNM: ${MYSQL_UNM:-read}
-      MYSQL_PWD: ${MYSQL_PWD:-8h_Pho/qj6r-X/vNCY5l}
-      ES_URIS: ${ES_URIS:-elasticsearch8-test:9200}
-      ES_USERNAME: ${ES_USERNAME:-elastic}
-      ES_PASSWORD: ${ES_PASSWORD:-BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
     ports:
       # 发布到宿主机全部网络接口；Nginx在本机仍通过127.0.0.1:9003访问。
       - "${SERVER_PORT:-9003}:${SERVER_PORT:-9003}"
@@ -53,6 +51,9 @@ services:
     cpus: "1.0"
     mem_limit: 768m
     mem_reservation: 384m
+    # 连接信息集中保存在对应env文件，主实例和查询接管实例共用。
+    env_file:
+      - ${ENV_FILE:-.env.test}
     environment:
       TZ: Asia/Shanghai
       SPRING_PROFILES_ACTIVE: test
@@ -61,11 +62,6 @@ services:
       SANO_SERVER_MODE: query
       SANO_ES_IMPORT_T_PLUS_ONE_ENABLED: "false"
       JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
-      MYSQL_UNM: ${MYSQL_UNM:-read}
-      MYSQL_PWD: ${MYSQL_PWD:-8h_Pho/qj6r-X/vNCY5l}
-      ES_URIS: ${ES_URIS:-elasticsearch8-test:9200}
-      ES_USERNAME: ${ES_USERNAME:-elastic}
-      ES_PASSWORD: ${ES_PASSWORD:-BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
     ports:
       - "${QUERY_PORT:-9004}:${QUERY_PORT:-9004}"
     volumes:

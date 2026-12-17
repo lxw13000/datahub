@@ -1,8 +1,11 @@
 spring:
   data:
     redis:
-      host: 127.0.0.1
-      port: 6379
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      database: ${REDIS_DATABASE:0}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
       timeout: 3000ms
       lettuce:
         pool:
@@ -12,9 +15,9 @@ spring:
           max-wait: 2000ms
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://172.31.37.207:11123/sano?useUnicode=true&characterEncoding=UTF8&zeroDateTimeBehavior=convertToNull&allowMultiQueries=true&useSSL=false&serverTimezone=Asia/Chongqing&allowPublicKeyRetrieval=true
-    username: ${MYSQL_UNM:read}
-    password: ${MYSQL_PWD:8h_Pho/qj6r-X/vNCY5l}
+    url: ${MYSQL_JDBC_URL}
+    username: ${MYSQL_UNM}
+    password: ${MYSQL_PWD}
     hikari:
       # 导入任务串行读取MySQL，限制连接池规模，避免误触发并发任务占用过多数据库连接。
       maximum-pool-size: 5
@@ -40,6 +43,8 @@ logging:
     com.zaxxer.hikari: INFO
 
 sano:
+  api:
+    tokens: ${SANO_API_TOKENS}
   # all与query都开放查询；query关闭T+1同步能力。
   server-mode: ${SANO_SERVER_MODE:all}
   log:
@@ -49,10 +54,9 @@ sano:
     total-size-cap: 2GB
     async-queue-size: 2048
   es:
-    #    uris: ${ES_URIS:127.0.0.1:9201}
-    uris: ${ES_URIS:es-test.fofunlive.net}
-    username: ${ES_USERNAME:elastic}
-    password: ${ES_PASSWORD:BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
+    uris: ${ES_URIS}
+    username: ${ES_USERNAME}
+    password: ${ES_PASSWORD}
     socket-timeout: 600000
     connection-timeout: 500000
     connection-request-timeout: 5000
@@ -67,9 +71,9 @@ sano:
       # 飞书/Lark机器人开关。
       enabled: ${LARK_NOTIFY_ENABLED:true}
       # 飞书/Lark机器人webhook地址。
-      webhook-url: ${LARK_WEBHOOK_URL:https://open.larksuite.com/open-apis/bot/v2/hook/c1af0ddb-8ba5-4dae-a0e2-ecc476bcc5fd}
+      webhook-url: ${LARK_WEBHOOK_URL:}
       # 机器人签名密钥；未启用签名时留空。
-      secret: ${LARK_WEBHOOK_SECRET:6MKCorKya6KxX99qxqaKwh}
+      secret: ${LARK_WEBHOOK_SECRET:}
   import:
     # T+1写入资源和安全排空参数。
     common:

@@ -36,7 +36,7 @@ fi
 echo
 
 echo "[INFO] Build Spring Boot jar by local Maven..."
-mvn -q -DskipTests clean package
+mvn -q -Pdocker -DskipTests clean package
 
 if [ "$PUSH_FLAG" = "--push" ]; then
   echo "[INFO] Build multi-arch image and push to Docker Hub..."

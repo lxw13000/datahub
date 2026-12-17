@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
@@ -18,11 +19,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 内部 API Token 鉴权过滤器。
  *
- * <p>过滤器在 Controller 前执行，统一保护所有业务接口；当前使用固定 Token 白名单。
+ * <p>过滤器在 Controller 前执行，统一保护所有业务接口；白名单在启动时从配置读取。
  * Token 可通过请求头或 URL 参数 {@code token} 提供，后续可在此处替换为统一认证实现。</p>
  *
  * @author lxw
@@ -37,8 +41,17 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
      */
     private final ObjectMapper objectMapper;
 
-    public ApiTokenAuthenticationFilter(ObjectMapper objectMapper) {
+    private final Set<String> validTokens;
+
+    public ApiTokenAuthenticationFilter(ObjectMapper objectMapper,
+                                       @Value("${sano.api.tokens}") String configuredTokens) {
         this.objectMapper = objectMapper;
+        this.validTokens = Arrays.stream(configuredTokens.split(","))
+                .map(String::trim).filter(StringUtils::isNotBlank).collect(Collectors.toUnmodifiableSet());
+        // 缺少白名单时启动失败，不能退化成允许匿名访问。
+        if (validTokens.isEmpty()) {
+            throw new IllegalArgumentException("sano.api.tokens不能为空，请配置SANO_API_TOKENS");
+        }
     }
 
     /**
@@ -70,7 +83,7 @@ public class ApiTokenAuthenticationFilter extends OncePerRequestFilter {
 
         // Token 仅用于白名单校验，日志中不记录 Token 原文。
         String token = tokenValue.trim();
-        if (StringUtils.isBlank(token) || !ApiTokenConstants.VALID_TOKENS.contains(token)) {
+        if (StringUtils.isBlank(token) || !validTokens.contains(token)) {
             writeUnauthorized(response, request, requestUri, "token not accepted");
             return;
         }

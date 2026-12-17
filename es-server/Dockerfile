@@ -36,8 +36,8 @@ RUN apt-get update \
     && chown -R app:app /app \
     && rm -rf /var/lib/apt/lists/*
 
-# 复制宿主机 Maven 已经打好的 Spring Boot 可执行 jar。
-COPY target/es-server-*.jar /app/es-server.jar
+# 只接收 -Pdocker 产物，本地dev/develop配置不进入镜像。
+COPY target/es-server-docker.jar /app/es-server.jar
 
 USER app
 

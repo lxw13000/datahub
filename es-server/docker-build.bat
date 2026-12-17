@@ -42,7 +42,7 @@ if "%IMAGE_TAG%"=="latest" (
 echo.
 
 echo [INFO] Build Spring Boot jar by local Maven...
-call mvn -q -DskipTests clean package
+call mvn -q -Pdocker -DskipTests clean package
 if errorlevel 1 (
   echo.
   echo [ERROR] Maven package failed.

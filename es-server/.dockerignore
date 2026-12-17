@@ -1,8 +1,6 @@
-target/*
-!target/es-server-*.jar
-.git/
-.idea/
-.mvn/wrapper/maven-wrapper.jar
-logs/
-*.log
-HELP.md
+# 运行镜像仅需要专用JAR，本地配置和env不发送给Docker构建器。
+**
+!Dockerfile
+!.dockerignore
+!target/
+!target/es-server-docker.jar

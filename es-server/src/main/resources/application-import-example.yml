@@ -3,12 +3,14 @@ spring:
     active: prod
 
 sano:
+  api:
+    tokens: ${SANO_API_TOKENS}
   # all / query；两种模式都开放查询，query模式从代码层禁止启动T+1同步工作。
   server-mode: all
   es:
-    uris: ${ES_URIS:127.0.0.1:9201}
-    username: ${ES_USERNAME:elastic}
-    password: ${ES_PASSWORD:es2peter}
+    uris: ${ES_URIS}
+    username: ${ES_USERNAME}
+    password: ${ES_PASSWORD}
     socket-timeout: 600000
     connection-timeout: 500000
     connection-request-timeout: 5000

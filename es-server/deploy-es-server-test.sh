@@ -24,7 +24,7 @@ POLL_INTERVAL="${POLL_INTERVAL:-2}"
 STABLE_SECONDS="${STABLE_SECONDS:-20}"
 LOG_TAIL_LINES="${LOG_TAIL_LINES:-120}"
 DEPLOY_MODE="${DEPLOY_MODE:-safe}"
-SYNC_API_TOKEN="${SYNC_API_TOKEN:-sano-es-Z1q7n2V4m8K5x9P3d6R0h4T8w2Y7c1F}"
+SYNC_API_TOKEN="${SYNC_API_TOKEN:-}"
 DEPLOY_LOCK_DIR="/tmp/sano-es-server-test-deploy.lock"
 NGINX_HANDOFF_PRECONFIGURED="${NGINX_HANDOFF_PRECONFIGURED:-false}"
 NGINX_TEST_COMMAND="${NGINX_TEST_COMMAND:-}"
@@ -32,9 +32,7 @@ NGINX_RELOAD_COMMAND="${NGINX_RELOAD_COMMAND:-}"
 # 必须是真实业务查询，safe模式在仅query容器承接时和新主恢复后各执行一次。
 PUBLIC_QUERY_BASE_URL="${PUBLIC_QUERY_BASE_URL:-http://es-server-test.fofunlive.net}"
 INTERNAL_QUERY_BASE_URL="${INTERNAL_QUERY_BASE_URL:-http://127.0.0.1:9103}"
-if [ -z "${NGINX_SMOKE_COMMAND:-}" ]; then
-  NGINX_SMOKE_COMMAND="curl -fsS --connect-timeout 5 --max-time 30 -H 'token: ${SYNC_API_TOKEN}' '${PUBLIC_QUERY_BASE_URL}/ready' >/dev/null && curl -fsS --connect-timeout 5 --max-time 30 -H 'token: ${SYNC_API_TOKEN}' '${INTERNAL_QUERY_BASE_URL}/ready' >/dev/null"
-fi
+NGINX_SMOKE_COMMAND="${NGINX_SMOKE_COMMAND:-}"
 
 # 测试资源名和端口固定，防止与同机正式环境交叉操作。
 SANO_SERVER_MODE="all"
@@ -42,6 +40,12 @@ export NETWORK_NAME CONTAINER_NAME QUERY_CONTAINER_NAME SERVER_PORT QUERY_PORT S
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="${SCRIPT_DIR}/docker-compose-test.yml"
+ENV_FILE="${ENV_FILE:-${SCRIPT_DIR}/.env.test}"
+# env_file相对Compose目录解析，脚本统一为绝对路径。
+if [[ "${ENV_FILE}" != /* ]]; then
+  ENV_FILE="${SCRIPT_DIR}/${ENV_FILE}"
+fi
+export ENV_FILE
 MAIN_BASE_URL="http://127.0.0.1:${SERVER_PORT}"
 QUERY_BASE_URL="http://127.0.0.1:${QUERY_PORT}"
 
@@ -168,6 +172,20 @@ release_deploy_lock() {
   LOCK_ACQUIRED=0
 }
 
+# 只读取凭据，不输出完整Compose配置，也不改变部署流程。
+load_connection_config() {
+  [ -f "${ENV_FILE}" ] || fail "未找到连接配置文件：${ENV_FILE}"
+  if [ -z "${SYNC_API_TOKEN}" ]; then
+    SYNC_API_TOKEN="$(compose_cmd -f "${COMPOSE_FILE}" config --format json \
+      | jq -er '.services["es-server"].environment.SANO_API_TOKENS | split(",")[0] | gsub("^\\s+|\\s+$"; "") | select(length > 0)')" \
+      || fail "无法从env读取部署使用的API Token。"
+  fi
+  [ -n "${SYNC_API_TOKEN}" ] || fail "部署使用的内部接口Token不能为空。"
+  if [ -z "${NGINX_SMOKE_COMMAND:-}" ]; then
+    NGINX_SMOKE_COMMAND="curl -fsS --connect-timeout 5 --max-time 30 -H 'token: ${SYNC_API_TOKEN}' '${PUBLIC_QUERY_BASE_URL}/ready' >/dev/null && curl -fsS --connect-timeout 5 --max-time 30 -H 'token: ${SYNC_API_TOKEN}' '${INTERNAL_QUERY_BASE_URL}/ready' >/dev/null"
+  fi
+}
+
 ensure_prerequisites() {
   command -v docker >/dev/null 2>&1 || fail "未安装docker。"
   command -v curl >/dev/null 2>&1 || fail "未安装curl。"
@@ -179,7 +197,7 @@ ensure_prerequisites() {
     || fail "DEPLOY_MODE只支持safe或legacy。"
   [ "${SERVICE_NAME}" = "es-server" ] && [ "${QUERY_SERVICE_NAME}" = "es-server-query" ] \
     || fail "compose服务名固定为es-server与es-server-query，不允许覆盖。"
-  [ -n "${SYNC_API_TOKEN}" ] || fail "部署使用的内部接口Token不能为空。"
+  load_connection_config
 
   if ! docker network inspect "${NETWORK_NAME}" >/dev/null 2>&1; then
     log "Docker网络${NETWORK_NAME}不存在，开始创建。"

@@ -31,3 +31,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# 连接凭据仅保存在部署主机。
+.env
+.env.*
+!.env.example
