@@ -28,8 +28,8 @@ services:
       SANO_SERVER_MODE: ${SANO_SERVER_MODE:-all}
       SANO_ES_IMPORT_T_PLUS_ONE_ENABLED: ${SANO_ES_IMPORT_T_PLUS_ONE_ENABLED:-true}
       JAVA_OPTS: "-Xms512m -Xmx1g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/app/logs/es-server"
-      MYSQL_UNM: ${MYSQL_UNM:-root}
-      MYSQL_PWD: ${MYSQL_PWD:-SADFH28!asoaignljASjacoOs}
+      MYSQL_UNM: ${MYSQL_UNM:-read}
+      MYSQL_PWD: ${MYSQL_PWD:-8h_Pho/qj6r-X/vNCY5l}
       ES_URIS: ${ES_URIS:-elasticsearch8-test:9200}
       ES_USERNAME: ${ES_USERNAME:-elastic}
       ES_PASSWORD: ${ES_PASSWORD:-BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
@@ -61,8 +61,8 @@ services:
       SANO_SERVER_MODE: query
       SANO_ES_IMPORT_T_PLUS_ONE_ENABLED: "false"
       JAVA_OPTS: "-Xms256m -Xmx512m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
-      MYSQL_UNM: ${MYSQL_UNM:-root}
-      MYSQL_PWD: ${MYSQL_PWD:-SADFH28!asoaignljASjacoOs}
+      MYSQL_UNM: ${MYSQL_UNM:-read}
+      MYSQL_PWD: ${MYSQL_PWD:-8h_Pho/qj6r-X/vNCY5l}
       ES_URIS: ${ES_URIS:-elasticsearch8-test:9200}
       ES_USERNAME: ${ES_USERNAME:-elastic}
       ES_PASSWORD: ${ES_PASSWORD:-BIbJuvzYxagOnhRE5dhJXarNbQ8OoIl!}
